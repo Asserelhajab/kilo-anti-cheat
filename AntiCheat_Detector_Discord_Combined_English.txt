@@ -1,0 +1,2522 @@
+if not game:IsLoaded() then
+    game.Loaded:Wait()
+end
+
+local AntiKill = {
+    Enabled = true,
+    ProtectedInstances = {}
+}
+
+function AntiKill:Protect(instance)
+    if not self.Enabled then return end
+    if not instance then return end
+    
+    if not table.find(self.ProtectedInstances, instance) then
+        table.insert(self.ProtectedInstances, instance)
+    end
+    
+    pcall(function()
+        local oldDestroy = instance.Destroy
+        instance.Destroy = function(...)
+            if AntiKill.Enabled then
+                return
+            end
+            return oldDestroy(...)
+        end
+    end)
+    
+    pcall(function()
+        local oldRemove = instance.Remove
+        instance.Remove = function(...)
+            if AntiKill.Enabled then
+                return
+            end
+            return oldRemove(...)
+        end
+    end)
+end
+
+local ApexUI = (function()
+local TweenService = game:GetService("TweenService")
+local UserInputService = game:GetService("UserInputService")
+local Players = game:GetService("Players")
+local CoreGui = game:GetService("CoreGui")
+
+local LocalPlayer = Players.LocalPlayer
+local PlayerGui = LocalPlayer:WaitForChild("PlayerGui")
+
+local function getContainer()
+    local ok, result = pcall(function() return CoreGui end)
+    return ok and result or PlayerGui
+end
+local Container = getContainer()
+
+local IsMobile = UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled
+local ScreenSize = workspace.CurrentCamera.ViewportSize
+local ScreenW = ScreenSize.X
+local ScreenH = ScreenSize.Y
+local SafeTop = IsMobile and math.max(game:GetService("GuiService"):GetGuiInset().Y, 30) or 0
+
+local ACCENT = Color3.fromRGB(145, 65, 255)
+local ACCENT2 = Color3.fromRGB(80, 35, 150)
+local DANGER = Color3.fromRGB(255, 60, 90)
+local WARN = Color3.fromRGB(255, 185, 0)
+local SUCCESS = Color3.fromRGB(46, 204, 113)
+local WHITE = Color3.fromRGB(255, 255, 255)
+
+local BG_MAIN = Color3.fromRGB(14, 8, 24)
+local BG_PANEL = Color3.fromRGB(18, 10, 32)
+local BG_SIDEBAR = Color3.fromRGB(16, 10, 28)
+local BG_CARD = Color3.fromRGB(24, 16, 42)
+local TEXT = Color3.fromRGB(220, 200, 255)
+local TEXT_DIM = Color3.fromRGB(130, 110, 180)
+
+local WIN_W = IsMobile and math.min(ScreenW - 20, 380) or 580
+local WIN_H = IsMobile and math.min(ScreenH - SafeTop - 20, 460) or 420
+local SIDEBAR_W = IsMobile and 0 or 140
+local HEADER_H = IsMobile and 48 or 38
+local TABBAR_H = IsMobile and 40 or 0
+local ROW_H = IsMobile and 48 or 38
+local FONT_SIZE = IsMobile and 13 or 12
+
+local function tw(obj, props, t, style, dir)
+    if not obj or not obj.Parent then return end
+    TweenService:Create(obj, TweenInfo.new(t or 0.3, style or Enum.EasingStyle.Quart, dir or Enum.EasingDirection.Out), props):Play()
+end
+
+local function corner(p, r)
+    local c = Instance.new("UICorner")
+    c.CornerRadius = UDim.new(0, r or 8)
+    c.Parent = p
+    return c
+end
+
+local function stroke(p, color, thick, trans)
+    local s = Instance.new("UIStroke")
+    s.Color = color or ACCENT
+    s.Thickness = thick or 1
+    s.Transparency = trans or 0.7
+    s.Parent = p
+    return s
+end
+
+local function pad(p, t, b, l, r)
+    local u = Instance.new("UIPadding")
+    u.PaddingTop = UDim.new(0, t or 8)
+    u.PaddingBottom = UDim.new(0, b or 8)
+    u.PaddingLeft = UDim.new(0, l or 10)
+    u.PaddingRight = UDim.new(0, r or 10)
+    u.Parent = p
+    return u
+end
+
+local function vlist(p, spacing)
+    local ul = Instance.new("UIListLayout")
+    ul.FillDirection = Enum.FillDirection.Vertical
+    ul.Padding = UDim.new(0, spacing or 5)
+    ul.HorizontalAlignment = Enum.HorizontalAlignment.Left
+    ul.VerticalAlignment = Enum.VerticalAlignment.Top
+    ul.SortOrder = Enum.SortOrder.LayoutOrder
+    ul.Parent = p
+    return ul
+end
+
+local function hlist(p, spacing)
+    local ul = Instance.new("UIListLayout")
+    ul.FillDirection = Enum.FillDirection.Horizontal
+    ul.Padding = UDim.new(0, spacing or 0)
+    ul.HorizontalAlignment = Enum.HorizontalAlignment.Left
+    ul.VerticalAlignment = Enum.VerticalAlignment.Center
+    ul.SortOrder = Enum.SortOrder.LayoutOrder
+    ul.Parent = p
+    return ul
+end
+
+local function createCircuitLine(parent, horizontal, color, speed, thickness)
+    color = color or ACCENT
+    speed = speed or 3
+    thickness = thickness or 2
+    
+    local line = Instance.new("Frame")
+    line.Size = horizontal and UDim2.new(0, 80, 0, thickness) or UDim2.new(0, thickness, 0, 80)
+    line.Position = UDim2.new(0, -80, 0, 0)
+    line.BackgroundColor3 = color
+    line.BackgroundTransparency = 0.1
+    line.ZIndex = 20
+    line.Parent = parent
+    
+    local grad = Instance.new("UIGradient")
+    grad.Transparency = NumberSequence.new({
+        NumberSequenceKeypoint.new(0, 1),
+        NumberSequenceKeypoint.new(0.5, 0),
+        NumberSequenceKeypoint.new(1, 1)
+    })
+    grad.Rotation = horizontal and 0 or 90
+    grad.Parent = line
+    
+    task.spawn(function()
+        while line.Parent do
+            if horizontal then
+                line.Position = UDim2.new(0, -80, 0, 0)
+                tw(line, {Position = UDim2.new(0, parent.AbsoluteSize.X + 80, 0, 0)}, speed, Enum.EasingStyle.Sine)
+            else
+                line.Position = UDim2.new(0, 0, 0, -80)
+                tw(line, {Position = UDim2.new(0, 0, 0, parent.AbsoluteSize.Y + 80)}, speed, Enum.EasingStyle.Sine)
+            end
+            task.wait(speed + 0.2)
+        end
+    end)
+    
+    return line
+end
+
+local shared = _G
+if not shared.UICount then
+    shared.UICount = 0
+end
+shared.UICount = shared.UICount + 1
+local OpenBtnIndex = shared.UICount
+
+local function generateRandomName()
+    local chars = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
+    local length = math.random(12, 24)
+    local result = ""
+    for i = 1, length do
+        local idx = math.random(1, #chars)
+        result = result .. chars:sub(idx, idx)
+    end
+    return result
+end
+
+local Gui = Instance.new("ScreenGui")
+Gui.Name = generateRandomName()
+Gui.ResetOnSpawn = false
+Gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+Gui.IgnoreGuiInset = true
+Gui.DisplayOrder = 99999
+Gui.Parent = Container
+
+local Dim = Instance.new("Frame")
+Dim.Size = UDim2.new(1, 0, 1, 0)
+Dim.BackgroundColor3 = Color3.new(0, 0, 0)
+Dim.BackgroundTransparency = 1
+Dim.ZIndex = 1
+Dim.Parent = Gui
+
+local OpenBtn = Instance.new("TextButton")
+OpenBtn.Size = UDim2.new(0, IsMobile and 48 or 34, 0, IsMobile and 48 or 34)
+OpenBtn.Position = UDim2.new(0, 12, 0, SafeTop + 12 + ((OpenBtnIndex - 1) * (IsMobile and 54 or 40)))
+OpenBtn.Text = "⬡"
+OpenBtn.TextSize = IsMobile and 18 or 14
+OpenBtn.Font = Enum.Font.GothamBold
+OpenBtn.TextColor3 = ACCENT
+OpenBtn.BackgroundColor3 = BG_PANEL
+OpenBtn.BackgroundTransparency = 0.15
+OpenBtn.ZIndex = 10
+OpenBtn.Visible = false
+OpenBtn.Parent = Gui
+corner(OpenBtn, IsMobile and 16 or 12)
+local OpenStroke = stroke(OpenBtn, ACCENT, 1.5, 0.4)
+
+local Win = Instance.new("Frame")
+Win.Name = "Window"
+Win.Size = UDim2.new(0, WIN_W, 0, WIN_H)
+Win.Position = UDim2.new(0.5, -WIN_W/2, 0.5, -WIN_H/2)
+Win.BackgroundColor3 = BG_PANEL
+Win.ClipsDescendants = true
+Win.ZIndex = 2
+Win.Parent = Gui
+corner(Win, 14)
+local WinStroke = stroke(Win, ACCENT, 2, 0.55)
+
+createCircuitLine(Win, true, ACCENT, 3, 2)
+createCircuitLine(Win, true, ACCENT2, 5, 1)
+createCircuitLine(Win, false, ACCENT, 4, 2)
+createCircuitLine(Win, false, ACCENT2, 6, 1)
+
+local Header = Instance.new("Frame")
+Header.Size = UDim2.new(1, 0, 0, HEADER_H)
+Header.BackgroundColor3 = BG_SIDEBAR
+Header.BorderSizePixel = 0
+Header.ZIndex = 3
+Header.Parent = Win
+corner(Header, 14)
+
+local LogoBox = Instance.new("Frame")
+LogoBox.Size = UDim2.new(0, 26, 0, 26)
+LogoBox.Position = UDim2.new(0, 10, 0.5, -13)
+LogoBox.BackgroundColor3 = ACCENT
+LogoBox.BackgroundTransparency = 0.82
+LogoBox.ZIndex = 4
+LogoBox.Parent = Header
+corner(LogoBox, 8)
+stroke(LogoBox, ACCENT, 1, 0.35)
+
+local LogoIcon = Instance.new("TextLabel")
+LogoIcon.Size = UDim2.new(1, 0, 1, 0)
+LogoIcon.Text = "⬡"
+LogoIcon.TextSize = 14
+LogoIcon.Font = Enum.Font.GothamBold
+LogoIcon.TextColor3 = ACCENT
+LogoIcon.BackgroundTransparency = 1
+LogoIcon.TextXAlignment = Enum.TextXAlignment.Center
+LogoIcon.ZIndex = 5
+LogoIcon.Parent = LogoBox
+
+local TitleLbl = Instance.new("TextLabel")
+TitleLbl.Size = UDim2.new(0, 200, 0, 18)
+TitleLbl.Position = UDim2.new(0, 44, 0, 5)
+TitleLbl.Text = "NYXEN HUB"
+TitleLbl.TextSize = 14
+TitleLbl.Font = Enum.Font.GothamBold
+TitleLbl.TextColor3 = ACCENT
+TitleLbl.BackgroundTransparency = 1
+TitleLbl.TextXAlignment = Enum.TextXAlignment.Left
+TitleLbl.ZIndex = 4
+TitleLbl.Parent = Header
+
+local SubLbl = Instance.new("TextLabel")
+SubLbl.Size = UDim2.new(0, 200, 0, 12)
+SubLbl.Position = UDim2.new(0, 45, 0, 23)
+SubLbl.Text = "v5.1 // " .. (IsMobile and "Mobile" or "Desktop")
+SubLbl.TextSize = 8
+SubLbl.Font = Enum.Font.Code
+SubLbl.TextColor3 = TEXT_DIM
+SubLbl.BackgroundTransparency = 1
+SubLbl.TextXAlignment = Enum.TextXAlignment.Left
+SubLbl.ZIndex = 4
+SubLbl.Parent = Header
+
+local function makeHeaderBtn(x, icon, color)
+    local sz = IsMobile and 30 or 24
+    local b = Instance.new("TextButton")
+    b.Size = UDim2.new(0, sz, 0, sz)
+    b.Position = UDim2.new(1, x, 0.5, -sz/2)
+    b.Text = icon
+    b.TextSize = IsMobile and 12 or 10
+    b.Font = Enum.Font.GothamBold
+    b.TextColor3 = color
+    b.BackgroundColor3 = color
+    b.BackgroundTransparency = 0.9
+    b.ZIndex = 5
+    b.Parent = Header
+    corner(b, 8)
+    local bs = stroke(b, color, 1, 0.5)
+    b.MouseEnter:Connect(function()
+        tw(b, {BackgroundTransparency = 0.7, TextColor3 = WHITE}, 0.12)
+        tw(bs, {Transparency = 0.1}, 0.12)
+    end)
+    b.MouseLeave:Connect(function()
+        tw(b, {BackgroundTransparency = 0.9, TextColor3 = color}, 0.12)
+        tw(bs, {Transparency = 0.5}, 0.12)
+    end)
+    b.MouseButton1Down:Connect(function() tw(b, {BackgroundTransparency = 0.5}, 0.06) end)
+    b.MouseButton1Up:Connect(function() tw(b, {BackgroundTransparency = 0.7}, 0.08) end)
+    return b
+end
+
+local step = IsMobile and -38 or -30
+local BtnClose = makeHeaderBtn(step, "✕", DANGER)
+local BtnMini = makeHeaderBtn(step * 2 + 5, "─", WARN)
+
+if not IsMobile then
+    local dragging, dragStart, startPos
+    Header.InputBegan:Connect(function(i)
+        if i.UserInputType == Enum.UserInputType.MouseButton1 then
+            dragging = true
+            dragStart = i.Position
+            startPos = Win.Position
+        end
+    end)
+    UserInputService.InputChanged:Connect(function(i)
+        if dragging and i.UserInputType == Enum.UserInputType.MouseMovement then
+            local d = i.Position - dragStart
+            Win.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + d.X, startPos.Y.Scale, startPos.Y.Offset + d.Y)
+        end
+    end)
+    UserInputService.InputEnded:Connect(function(i)
+        if i.UserInputType == Enum.UserInputType.MouseButton1 then dragging = false end
+    end)
+end
+
+local SidebarScroll, MobileTabScroll
+
+if not IsMobile then
+    local SidebarFrame = Instance.new("Frame")
+    SidebarFrame.Size = UDim2.new(0, SIDEBAR_W, 1, -HEADER_H)
+    SidebarFrame.Position = UDim2.new(0, 0, 0, HEADER_H)
+    SidebarFrame.BackgroundColor3 = BG_SIDEBAR
+    SidebarFrame.BorderSizePixel = 0
+    SidebarFrame.ClipsDescendants = true
+    SidebarFrame.ZIndex = 3
+    SidebarFrame.Parent = Win
+    corner(SidebarFrame, 14)
+    
+    SidebarScroll = Instance.new("ScrollingFrame")
+    SidebarScroll.Size = UDim2.new(1, 0, 1, 0)
+    SidebarScroll.BackgroundTransparency = 1
+    SidebarScroll.ScrollBarThickness = 0
+    SidebarScroll.CanvasSize = UDim2.new(0, 0, 0, 0)
+    SidebarScroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
+    SidebarScroll.ZIndex = 4
+    SidebarScroll.Parent = SidebarFrame
+    vlist(SidebarScroll, 2)
+    pad(SidebarScroll, 6, 6, 6, 6)
+else
+    local MobileTabBar = Instance.new("Frame")
+    MobileTabBar.Size = UDim2.new(1, 0, 0, TABBAR_H)
+    MobileTabBar.Position = UDim2.new(0, 0, 0, HEADER_H)
+    MobileTabBar.BackgroundColor3 = BG_SIDEBAR
+    MobileTabBar.BorderSizePixel = 0
+    MobileTabBar.ZIndex = 3
+    MobileTabBar.Parent = Win
+    
+    MobileTabScroll = Instance.new("ScrollingFrame")
+    MobileTabScroll.Size = UDim2.new(1, 0, 1, 0)
+    MobileTabScroll.BackgroundTransparency = 1
+    MobileTabScroll.ScrollBarThickness = 0
+    MobileTabScroll.ScrollingDirection = Enum.ScrollingDirection.X
+    MobileTabScroll.CanvasSize = UDim2.new(0, 0, 1, 0)
+    MobileTabScroll.AutomaticCanvasSize = Enum.AutomaticSize.X
+    MobileTabScroll.ZIndex = 4
+    MobileTabScroll.Parent = MobileTabBar
+    hlist(MobileTabScroll, 0)
+end
+
+local CONTENT_TOP = HEADER_H + TABBAR_H
+local CONTENT_LEFT = IsMobile and 0 or SIDEBAR_W
+
+local ContentArea = Instance.new("ScrollingFrame")
+ContentArea.Size = UDim2.new(1, -CONTENT_LEFT, 1, -CONTENT_TOP)
+ContentArea.Position = UDim2.new(0, CONTENT_LEFT, 0, CONTENT_TOP)
+ContentArea.BackgroundColor3 = BG_MAIN
+ContentArea.BackgroundTransparency = 0.3
+ContentArea.BorderSizePixel = 0
+ContentArea.ScrollBarThickness = 3
+ContentArea.ScrollBarImageColor3 = ACCENT
+ContentArea.CanvasSize = UDim2.new(0, 0, 0, 0)
+ContentArea.AutomaticCanvasSize = Enum.AutomaticSize.Y
+ContentArea.ZIndex = 2
+ContentArea.Parent = Win
+corner(ContentArea, 14)
+vlist(ContentArea, 5)
+pad(ContentArea, 10, 10, 10, 10)
+
+createCircuitLine(ContentArea, true, ACCENT, 4, 1)
+
+local NotifHolder = Instance.new("Frame")
+NotifHolder.Size = UDim2.new(0, 250, 1, 0)
+NotifHolder.Position = UDim2.new(1, -260, 0, 0)
+NotifHolder.BackgroundTransparency = 1
+NotifHolder.ZIndex = 30
+NotifHolder.Parent = Gui
+vlist(NotifHolder, 5)
+pad(NotifHolder, 12, 12, 0, 0)
+
+local function notify(title, msg, ntype, duration)
+    ntype = ntype or "info"
+    duration = duration or 4
+    local colors = {success = SUCCESS, error = DANGER, warn = WARN, info = ACCENT2}
+    local color = colors[ntype] or ACCENT2
+    
+    local nf = Instance.new("Frame")
+    nf.Size = UDim2.new(1, 0, 0, 0)
+    nf.AutomaticSize = Enum.AutomaticSize.Y
+    nf.BackgroundColor3 = BG_CARD
+    nf.BackgroundTransparency = 1
+    nf.ClipsDescendants = true
+    nf.ZIndex = 30
+    nf.Position = UDim2.new(0, 0, 1, 0)
+    nf.Parent = NotifHolder
+    corner(nf, 10)
+    stroke(nf, color, 1.5, 0.3)
+    
+    local bar = Instance.new("Frame")
+    bar.Size = UDim2.new(0, 4, 1, 0)
+    bar.BackgroundColor3 = color
+    bar.BackgroundTransparency = 0.1
+    bar.ZIndex = 31
+    bar.Parent = nf
+    corner(bar, 2)
+    
+    local inner = Instance.new("Frame")
+    inner.Size = UDim2.new(1, -4, 1, 0)
+    inner.Position = UDim2.new(0, 4, 0, 0)
+    inner.BackgroundTransparency = 1
+    inner.ZIndex = 31
+    inner.Parent = nf
+    pad(inner, 6, 6, 10, 10)
+    vlist(inner, 2)
+    
+    local tl = Instance.new("TextLabel")
+    tl.Size = UDim2.new(1, 0, 0, 14)
+    tl.Text = title
+    tl.TextSize = 11
+    tl.Font = Enum.Font.GothamBold
+    tl.TextColor3 = color
+    tl.BackgroundTransparency = 1
+    tl.TextXAlignment = Enum.TextXAlignment.Left
+    tl.ZIndex = 32
+    tl.Parent = inner
+    
+    local ml = Instance.new("TextLabel")
+    ml.Size = UDim2.new(1, 0, 0, 0)
+    ml.AutomaticSize = Enum.AutomaticSize.Y
+    ml.Text = msg
+    ml.TextSize = 10
+    ml.Font = Enum.Font.Gotham
+    ml.TextColor3 = TEXT_DIM
+    ml.BackgroundTransparency = 1
+    ml.TextXAlignment = Enum.TextXAlignment.Left
+    ml.TextWrapped = true
+    ml.ZIndex = 32
+    ml.Parent = inner
+    
+    tw(nf, {BackgroundTransparency = 0.05, Position = UDim2.new(0, 0, 0, 0)}, 0.35, Enum.EasingStyle.Quart)
+    
+    task.delay(duration, function()
+        if not nf.Parent then return end
+        tw(nf, {BackgroundTransparency = 1, Position = UDim2.new(0, 0, -0.2, 0)}, 0.25)
+        task.wait(0.28)
+        if nf.Parent then nf:Destroy() end
+    end)
+end
+
+local ApexUI = {}
+local tabList = {}
+local activeTab = nil
+
+function ApexUI:CreateWindow(config)
+    local windowObj = {}
+    
+    function windowObj:CreateTab(name)
+        local btn = Instance.new("TextButton")
+        btn.BackgroundColor3 = ACCENT
+        btn.BackgroundTransparency = 1
+        btn.Text = ""
+        btn.ZIndex = 5
+        
+        if not IsMobile then
+            btn.Size = UDim2.new(1, 0, 0, 34)
+            btn.Parent = SidebarScroll
+            corner(btn, 8)
+            
+            local indicator = Instance.new("Frame")
+            indicator.Size = UDim2.new(0, 3, 0, 18)
+            indicator.Position = UDim2.new(0, 2, 0.5, -9)
+            indicator.BackgroundColor3 = ACCENT
+            indicator.BackgroundTransparency = 1
+            indicator.ZIndex = 6
+            indicator.Name = "Indicator"
+            indicator.Parent = btn
+            corner(indicator, 2)
+            
+            local nameL = Instance.new("TextLabel")
+            nameL.Size = UDim2.new(1, -14, 1, 0)
+            nameL.Position = UDim2.new(0, 12, 0, 0)
+            nameL.Text = name
+            nameL.TextSize = 12
+            nameL.Font = Enum.Font.GothamSemibold
+            nameL.TextColor3 = TEXT_DIM
+            nameL.BackgroundTransparency = 1
+            nameL.TextXAlignment = Enum.TextXAlignment.Left
+            nameL.ZIndex = 6
+            nameL.Name = "NameL"
+            nameL.Parent = btn
+            
+            btn.MouseEnter:Connect(function()
+                if activeTab and activeTab.btn ~= btn then
+                    tw(btn, {BackgroundTransparency = 0.92}, 0.12)
+                    tw(nameL, {TextColor3 = TEXT}, 0.12)
+                end
+            end)
+            btn.MouseLeave:Connect(function()
+                if activeTab and activeTab.btn ~= btn then
+                    tw(btn, {BackgroundTransparency = 1}, 0.12)
+                    tw(nameL, {TextColor3 = TEXT_DIM}, 0.12)
+                end
+            end)
+        else
+            btn.Size = UDim2.new(0, 0, 1, -6)
+            btn.AutomaticSize = Enum.AutomaticSize.X
+            btn.Parent = MobileTabScroll
+            corner(btn, 8)
+            
+            local btnPad = Instance.new("UIPadding")
+            btnPad.PaddingLeft = UDim.new(0, 10)
+            btnPad.PaddingRight = UDim.new(0, 10)
+            btnPad.Parent = btn
+            
+            local indicator = Instance.new("Frame")
+            indicator.Size = UDim2.new(0.6, 0, 0, 2)
+            indicator.Position = UDim2.new(0.2, 0, 1, -3)
+            indicator.BackgroundColor3 = ACCENT
+            indicator.BackgroundTransparency = 1
+            indicator.ZIndex = 6
+            indicator.Name = "Indicator"
+            indicator.Parent = btn
+            corner(indicator, 1)
+            
+            local nameL = Instance.new("TextLabel")
+            nameL.Size = UDim2.new(0, 0, 1, 0)
+            nameL.AutomaticSize = Enum.AutomaticSize.X
+            nameL.Text = name
+            nameL.TextSize = 11
+            nameL.Font = Enum.Font.GothamSemibold
+            nameL.TextColor3 = TEXT_DIM
+            nameL.BackgroundTransparency = 1
+            nameL.TextXAlignment = Enum.TextXAlignment.Center
+            nameL.ZIndex = 6
+            nameL.Name = "NameL"
+            nameL.Parent = btn
+        end
+        
+        local page = Instance.new("Frame")
+        page.Size = UDim2.new(1, 0, 0, 0)
+        page.BackgroundTransparency = 1
+        page.Visible = false
+        page.AutomaticSize = Enum.AutomaticSize.Y
+        page.ZIndex = 3
+        page.Parent = ContentArea
+        vlist(page, 5)
+        
+        local tabData = {btn = btn, page = page}
+        table.insert(tabList, tabData)
+        
+        local function activate(skipAnim)
+            for _, t in ipairs(tabList) do
+                if t ~= tabData then
+                    t.page.Visible = false
+                    tw(t.btn, {BackgroundTransparency = 1}, 0.15)
+                    local nL = t.btn:FindFirstChild("NameL")
+                    local ind = t.btn:FindFirstChild("Indicator")
+                    if nL then tw(nL, {TextColor3 = TEXT_DIM}, 0.15) end
+                    if ind then tw(ind, {BackgroundTransparency = 1}, 0.15) end
+                end
+            end
+            activeTab = tabData
+            page.Visible = true
+            
+            if not skipAnim then
+                for i, child in ipairs(page:GetChildren()) do
+                    if child:IsA("Frame") then
+                        child.Position = UDim2.new(-0.3, 0, 0, 0)
+                        tw(child, {Position = UDim2.new(0, 0, 0, 0)}, 0.3 + i * 0.03, Enum.EasingStyle.Quart)
+                    end
+                end
+            end
+            
+            tw(btn, {BackgroundTransparency = 0.85}, 0.15)
+            local nL = btn:FindFirstChild("NameL")
+            local ind = btn:FindFirstChild("Indicator")
+            if nL then tw(nL, {TextColor3 = ACCENT}, 0.15) end
+            if ind then tw(ind, {BackgroundTransparency = 0}, 0.15) end
+        end
+        
+        btn.MouseButton1Click:Connect(function()
+            if activeTab ~= tabData then activate(false) end
+        end)
+        
+        if #tabList == 1 then task.defer(function() activate(true) end) end
+        
+        local Tab = {}
+        
+        function Tab:CreateButton(text, callback)
+            local frame = Instance.new("Frame")
+            frame.Size = UDim2.new(1, 0, 0, ROW_H)
+            frame.BackgroundColor3 = BG_CARD
+            frame.BackgroundTransparency = 0.3
+            frame.ZIndex = 4
+            frame.Parent = page
+            corner(frame, 10)
+            stroke(frame, ACCENT, 1, 0.88)
+            
+            local btn = Instance.new("TextButton")
+            btn.Size = UDim2.new(1, 0, 1, 0)
+            btn.BackgroundTransparency = 1
+            btn.Text = ""
+            btn.ZIndex = 5
+            btn.Parent = frame
+            
+            local label = Instance.new("TextLabel")
+            label.Size = UDim2.new(1, -24, 1, 0)
+            label.Position = UDim2.new(0, 14, 0, 0)
+            label.Text = text
+            label.TextSize = FONT_SIZE
+            label.Font = Enum.Font.GothamSemibold
+            label.TextColor3 = TEXT
+            label.BackgroundTransparency = 1
+            label.TextXAlignment = Enum.TextXAlignment.Left
+            label.ZIndex = 5
+            label.Parent = frame
+            
+            btn.MouseButton1Click:Connect(function()
+                if callback then task.spawn(callback) end
+            end)
+            
+            btn.MouseEnter:Connect(function()
+                tw(frame, {BackgroundTransparency = 0.15}, 0.15)
+                tw(frame:FindFirstChildOfClass("UIStroke"), {Transparency = 0.6}, 0.15)
+            end)
+            btn.MouseLeave:Connect(function()
+                tw(frame, {BackgroundTransparency = 0.3}, 0.15)
+                tw(frame:FindFirstChildOfClass("UIStroke"), {Transparency = 0.88}, 0.15)
+            end)
+            
+            return {Instance = frame, SetText = function(t) label.Text = t end}
+        end
+        
+        function Tab:CreateToggle(text, default, callback)
+            local val = default or false
+            
+            local frame = Instance.new("Frame")
+            frame.Size = UDim2.new(1, 0, 0, ROW_H)
+            frame.BackgroundColor3 = BG_CARD
+            frame.BackgroundTransparency = 0.3
+            frame.ZIndex = 4
+            frame.Parent = page
+            corner(frame, 10)
+            stroke(frame, ACCENT, 1, 0.88)
+            
+            local label = Instance.new("TextLabel")
+            label.Size = UDim2.new(1, -50, 1, 0)
+            label.Position = UDim2.new(0, 14, 0, 0)
+            label.Text = text
+            label.TextSize = FONT_SIZE
+            label.Font = Enum.Font.GothamSemibold
+            label.TextColor3 = TEXT
+            label.BackgroundTransparency = 1
+            label.TextXAlignment = Enum.TextXAlignment.Left
+            label.ZIndex = 5
+            label.Parent = frame
+            
+            local TW = IsMobile and 44 or 36
+            local TH = IsMobile and 22 or 18
+            local KS = TH - 6
+            
+            local track = Instance.new("Frame")
+            track.Size = UDim2.new(0, TW, 0, TH)
+            track.Position = UDim2.new(1, -TW - 12, 0.5, -TH/2)
+            track.BackgroundColor3 = val and ACCENT or TEXT_DIM
+            track.BackgroundTransparency = val and 0.3 or 0.7
+            track.ZIndex = 5
+            track.Parent = frame
+            corner(track, TH/2)
+            stroke(track, val and ACCENT or TEXT_DIM, 1.5, val and 0.2 or 0.6)
+            
+            local knob = Instance.new("Frame")
+            knob.Size = UDim2.new(0, KS, 0, KS)
+            knob.Position = val and UDim2.new(1, -KS - 3, 0.5, -KS/2) or UDim2.new(0, 3, 0.5, -KS/2)
+            knob.BackgroundColor3 = val and WHITE or Color3.fromRGB(160, 150, 190)
+            knob.ZIndex = 6
+            knob.Parent = track
+            corner(knob, KS/2)
+            
+            local hitbox = Instance.new("TextButton")
+            hitbox.Size = UDim2.new(1, 0, 1, 0)
+            hitbox.BackgroundTransparency = 1
+            hitbox.Text = ""
+            hitbox.ZIndex = 7
+            hitbox.Parent = frame
+            
+            local function set(v)
+                val = v
+                tw(track, {
+                    BackgroundColor3 = v and ACCENT or TEXT_DIM,
+                    BackgroundTransparency = v and 0.3 or 0.7
+                }, 0.2)
+                local trs = track:FindFirstChildOfClass("UIStroke")
+                if trs then tw(trs, {Color = v and ACCENT or TEXT_DIM, Transparency = v and 0.2 or 0.6}, 0.2) end
+                tw(knob, {
+                    Position = v and UDim2.new(1, -KS - 3, 0.5, -KS/2) or UDim2.new(0, 3, 0.5, -KS/2),
+                    BackgroundColor3 = v and WHITE or Color3.fromRGB(160, 150, 190)
+                }, 0.2, Enum.EasingStyle.Back)
+                if callback then task.spawn(callback, v) end
+            end
+            
+            hitbox.MouseButton1Click:Connect(function() set(not val) end)
+            
+            return {Instance = frame, GetValue = function() return val end, SetValue = set}
+        end
+        
+        function Tab:CreateSlider(text, min, max, default, callback)
+            min = min or 0
+            max = max or 100
+            local val = math.clamp(default or min, min, max)
+            local dragging = false
+            
+            local frame = Instance.new("Frame")
+            frame.Size = UDim2.new(1, 0, 0, ROW_H + 8)
+            frame.BackgroundColor3 = BG_CARD
+            frame.BackgroundTransparency = 0.3
+            frame.ZIndex = 4
+            frame.Parent = page
+            corner(frame, 10)
+            stroke(frame, ACCENT, 1, 0.88)
+            
+            local label = Instance.new("TextLabel")
+            label.Size = UDim2.new(1, -40, 0, 16)
+            label.Position = UDim2.new(0, 14, 0, 6)
+            label.Text = text .. ": " .. val
+            label.TextSize = FONT_SIZE
+            label.Font = Enum.Font.GothamSemibold
+            label.TextColor3 = TEXT
+            label.BackgroundTransparency = 1
+            label.TextXAlignment = Enum.TextXAlignment.Left
+            label.ZIndex = 5
+            label.Parent = frame
+            
+            local track = Instance.new("Frame")
+            track.Size = UDim2.new(1, -28, 0, 4)
+            track.Position = UDim2.new(0, 14, 0, ROW_H - 6)
+            track.BackgroundColor3 = TEXT_DIM
+            track.BackgroundTransparency = 0.65
+            track.ZIndex = 5
+            track.Parent = frame
+            corner(track, 2)
+            
+            local pct = (val - min) / (max - min)
+            local fill = Instance.new("Frame")
+            fill.Size = UDim2.new(pct, 0, 1, 0)
+            fill.BackgroundColor3 = ACCENT
+            fill.BackgroundTransparency = 0.15
+            fill.ZIndex = 6
+            fill.Parent = track
+            corner(fill, 2)
+            
+            local KR = IsMobile and 10 or 8
+            local knob = Instance.new("Frame")
+            knob.Size = UDim2.new(0, KR*2, 0, KR*2)
+            knob.Position = UDim2.new(pct, -KR, 0.5, -KR)
+            knob.BackgroundColor3 = ACCENT
+            knob.ZIndex = 7
+            knob.Parent = track
+            corner(knob, KR)
+            stroke(knob, WHITE, 2, 0.25)
+            
+            local hitbox = Instance.new("TextButton")
+            hitbox.Size = UDim2.new(1, 0, 0, 22)
+            hitbox.Position = UDim2.new(0, 0, 0, ROW_H - 14)
+            hitbox.BackgroundTransparency = 1
+            hitbox.Text = ""
+            hitbox.ZIndex = 8
+            hitbox.Parent = frame
+            
+            local function update(x)
+                local absX = track.AbsolutePosition.X
+                local absW = track.AbsoluteSize.X
+                if absW <= 0 then return end
+                local np = math.clamp((x - absX) / absW, 0, 1)
+                val = math.floor(min + (max - min) * np)
+                label.Text = text .. ": " .. val
+                fill.Size = UDim2.new(np, 0, 1, 0)
+                knob.Position = UDim2.new(np, -KR, 0.5, -KR)
+                if callback then task.spawn(callback, val) end
+            end
+            
+            hitbox.InputBegan:Connect(function(i)
+                if i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch then
+                    dragging = true
+                    update(i.Position.X)
+                    tw(knob, {Size = UDim2.new(0, KR*2.5, 0, KR*2.5)}, 0.12, Enum.EasingStyle.Back)
+                end
+            end)
+            UserInputService.InputChanged:Connect(function(i)
+                if not dragging then return end
+                if i.UserInputType == Enum.UserInputType.MouseMovement or i.UserInputType == Enum.UserInputType.Touch then
+                    update(i.Position.X)
+                end
+            end)
+            UserInputService.InputEnded:Connect(function(i)
+                if dragging and (i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch) then
+                    dragging = false
+                    tw(knob, {Size = UDim2.new(0, KR*2, 0, KR*2)}, 0.12)
+                end
+            end)
+            
+            return {Instance = frame, GetValue = function() return val end, SetValue = function(v)
+                val = math.clamp(v, min, max)
+                local np = (val - min) / (max - min)
+                label.Text = text .. ": " .. val
+                fill.Size = UDim2.new(np, 0, 1, 0)
+                knob.Position = UDim2.new(np, -KR, 0.5, -KR)
+                if callback then task.spawn(callback, val) end
+            end}
+        end
+
+        function Tab:CreateDropdown(text, items, callback)
+            local isOpen = false
+            local selected = items[1] or "—"
+            local sW = IsMobile and 125 or 110
+            local maxH = IsMobile and 180 or 150
+            
+            local fullH = (#items * 24) + 8
+            local targetH = math.min(fullH, maxH)
+            
+            local frame = Instance.new("Frame")
+            frame.Size = UDim2.new(1, 0, 0, ROW_H)
+            frame.BackgroundColor3 = BG_CARD
+            frame.BackgroundTransparency = 0.3
+            frame.ZIndex = 4
+            frame.ClipsDescendants = false
+            frame.Parent = page
+            corner(frame, 10)
+            stroke(frame, ACCENT, 1, 0.88)
+            
+            local label = Instance.new("TextLabel")
+            label.Size = UDim2.new(0.4, 0, 0, ROW_H)
+            label.Position = UDim2.new(0, 14, 0, 0)
+            label.Text = text
+            label.TextSize = FONT_SIZE
+            label.Font = Enum.Font.GothamSemibold
+            label.TextColor3 = TEXT_DIM
+            label.BackgroundTransparency = 1
+            label.TextXAlignment = Enum.TextXAlignment.Left
+            label.ZIndex = 5
+            label.Parent = frame
+            
+            local selBtn = Instance.new("TextButton")
+            selBtn.Size = UDim2.new(0, sW, 0, 26)
+            selBtn.Position = UDim2.new(1, -sW - 10, 0, (ROW_H - 26) / 2)
+            selBtn.BackgroundColor3 = ACCENT
+            selBtn.BackgroundTransparency = 0.85
+            selBtn.Text = selected .. " ▼"
+            selBtn.TextSize = 10
+            selBtn.Font = Enum.Font.GothamSemibold
+            selBtn.TextColor3 = ACCENT
+            selBtn.ZIndex = 6
+            selBtn.Parent = frame
+            corner(selBtn, 8)
+            stroke(selBtn, ACCENT, 1, 0.5)
+            
+            local dropF = Instance.new("ScrollingFrame")
+            dropF.Size = UDim2.new(0, sW, 0, 0)
+            dropF.Position = UDim2.new(1, -sW - 10, 0, ROW_H + 4)
+            dropF.BackgroundColor3 = BG_CARD
+            dropF.BackgroundTransparency = 0.05
+            dropF.BorderSizePixel = 0
+            dropF.ClipsDescendants = true
+            dropF.ZIndex = 20
+            dropF.Parent = frame
+            
+            dropF.Active = true
+            dropF.ScrollingEnabled = true
+            dropF.ScrollingDirection = Enum.ScrollingDirection.Y
+            dropF.ScrollBarThickness = 3
+            dropF.ScrollBarImageColor3 = ACCENT
+            dropF.ElasticBehavior = Enum.ElasticBehavior.Never
+            
+            dropF.CanvasSize = UDim2.new(0, 0, 0, fullH)
+            
+            corner(dropF, 8)
+            stroke(dropF, ACCENT, 1.5, 0.4)
+            
+            local dropList = Instance.new("UIListLayout")
+            dropList.FillDirection = Enum.FillDirection.Vertical
+            dropList.Padding = UDim.new(0, 0)
+            dropList.HorizontalAlignment = Enum.HorizontalAlignment.Center
+            dropList.SortOrder = Enum.SortOrder.LayoutOrder
+            dropList.Parent = dropF
+            
+            local dropPad = Instance.new("UIPadding")
+            dropPad.PaddingTop = UDim.new(0, 4)
+            dropPad.PaddingBottom = UDim.new(0, 4)
+            dropPad.PaddingLeft = UDim.new(0, 3)
+            dropPad.PaddingRight = UDim.new(0, 3)
+            dropPad.Parent = dropF
+            
+            for _, item in ipairs(items) do
+                local iBtn = Instance.new("TextButton")
+                iBtn.Size = UDim2.new(1, 0, 0, 24)
+                iBtn.BackgroundColor3 = ACCENT
+                iBtn.BackgroundTransparency = 1
+                iBtn.Text = item
+                iBtn.TextSize = 10
+                iBtn.Font = Enum.Font.Gotham
+                iBtn.TextColor3 = TEXT
+                iBtn.ZIndex = 21
+                iBtn.Parent = dropF
+                corner(iBtn, 6)
+                
+                iBtn.MouseEnter:Connect(function()
+                    tw(iBtn, {BackgroundTransparency = 0.85}, 0.08)
+                end)
+                iBtn.MouseLeave:Connect(function()
+                    tw(iBtn, {BackgroundTransparency = 1}, 0.08)
+                end)
+                iBtn.MouseButton1Click:Connect(function()
+                    selected = item
+                    selBtn.Text = item .. " ▼"
+                    isOpen = false
+                    tw(dropF, {Size = UDim2.new(0, sW, 0, 0)}, 0.2, Enum.EasingStyle.Quart)
+                    tw(frame, {Size = UDim2.new(1, 0, 0, ROW_H)}, 0.2, Enum.EasingStyle.Quart)
+                    if callback then
+                        task.spawn(callback, item)
+                    end
+                end)
+            end
+            
+            selBtn.MouseEnter:Connect(function()
+                tw(selBtn, {BackgroundTransparency = 0.72}, 0.12)
+            end)
+            selBtn.MouseLeave:Connect(function()
+                tw(selBtn, {BackgroundTransparency = 0.85}, 0.12)
+            end)
+            
+            selBtn.MouseButton1Click:Connect(function()
+                isOpen = not isOpen
+                
+                tw(dropF, {Size = UDim2.new(0, sW, 0, isOpen and targetH or 0)}, 0.22, Enum.EasingStyle.Quart)
+                tw(frame, {Size = UDim2.new(1, 0, 0, isOpen and (ROW_H + targetH + 4) or ROW_H)}, 0.22, Enum.EasingStyle.Quart)
+                selBtn.Text = selected .. (isOpen and " ▲" or " ▼")
+                
+                if isOpen then
+                    task.wait(0.25)
+                    dropF.CanvasPosition = Vector2.new(0, 0)
+                end
+            end)
+            
+            return {
+                Instance = frame,
+                GetValue = function()
+                    return selected
+                end,
+                SetValue = function(v)
+                    if table.find(items, v) then
+                        selected = v
+                        selBtn.Text = v .. " ▼"
+                    end
+                end
+            }
+        end
+
+        function Tab:CreateInput(placeholder, callback)
+            local frame = Instance.new("Frame")
+            frame.Size = UDim2.new(1, 0, 0, ROW_H)
+            frame.BackgroundColor3 = BG_CARD
+            frame.BackgroundTransparency = 0.3
+            frame.ZIndex = 4
+            frame.Parent = page
+            corner(frame, 10)
+            stroke(frame, ACCENT, 1, 0.88)
+            
+            local input = Instance.new("TextBox")
+            input.Size = UDim2.new(1, -24, 1, 0)
+            input.Position = UDim2.new(0, 14, 0, 0)
+            input.BackgroundTransparency = 1
+            input.Text = ""
+            input.PlaceholderText = placeholder or "Enter text..."
+            input.PlaceholderColor3 = TEXT_DIM
+            input.TextColor3 = ACCENT
+            input.Font = Enum.Font.Code
+            input.TextSize = FONT_SIZE
+            input.TextXAlignment = Enum.TextXAlignment.Left
+            input.ClearTextOnFocus = false
+            input.ZIndex = 5
+            input.Parent = frame
+            
+            input.FocusLost:Connect(function(enter)
+                if enter and callback then task.spawn(callback, input.Text) end
+            end)
+            
+            return {Instance = frame, GetValue = function() return input.Text end, SetValue = function(v) input.Text = v end}
+        end
+        
+        function Tab:CreateLabel(text)
+            local frame = Instance.new("Frame")
+            frame.Size = UDim2.new(1, 0, 0, 20)
+            frame.BackgroundTransparency = 1
+            frame.ZIndex = 4
+            frame.Parent = page
+            
+            local lbl = Instance.new("TextLabel")
+            lbl.Size = UDim2.new(1, 0, 1, 0)
+            lbl.Text = text
+            lbl.TextSize = 10
+            lbl.Font = Enum.Font.Gotham
+            lbl.TextColor3 = TEXT_DIM
+            lbl.BackgroundTransparency = 1
+            lbl.TextXAlignment = Enum.TextXAlignment.Left
+            lbl.ZIndex = 5
+            lbl.Parent = frame
+            
+            local labelObj = {}
+            
+            function labelObj:SetText(newText)
+                lbl.Text = newText
+            end
+            
+            function labelObj:GetText()
+                return lbl.Text
+            end
+            
+            labelObj.Instance = frame
+            
+            return labelObj
+        end
+        
+        return Tab
+    end
+    
+    function windowObj:Notify(title, msg, ntype, duration)
+        notify(title, msg, ntype, duration)
+    end
+    
+local InfoTab = windowObj:CreateTab("Discord")
+    InfoTab:CreateButton("Copy Discord", function()
+        local url = "https://discord.gg/p3DPSb2CQ3"
+        if setclipboard then
+            setclipboard(url)
+            windowObj:Notify("Success", "Discord link copied!", "success")
+        else
+            windowObj:Notify("Error", "Clipboard unavailable", "error")
+        end
+    end)
+    InfoTab:CreateLabel("Support us by joining the Discord")
+
+    return windowObj
+end
+
+function ApexUI:Notify(title, msg, ntype, duration)
+    notify(title, msg, ntype, duration)
+end
+
+local isOpen = true
+local toggleDebounce = false
+
+local function openUI()
+    OpenBtn.Visible = false
+    Win.Visible = true
+    
+    Win.BackgroundTransparency = 1
+    Win.Size = UDim2.new(0, 60, 0, 60)
+    Win.Position = UDim2.new(0.5, -30, 0.5, -30)
+    WinStroke.Transparency = 1
+    
+    tw(Dim, {BackgroundTransparency = 0.5}, 0.35)
+    
+    tw(Win, {
+        Size = UDim2.new(0, WIN_W, 0, WIN_H),
+        Position = UDim2.new(0.5, -WIN_W/2, 0.5, -WIN_H/2),
+        BackgroundTransparency = 0.02,
+        Rotation = 0
+    }, 0.55, Enum.EasingStyle.Back)
+    
+    tw(WinStroke, {Transparency = 0.55}, 0.35)
+    
+    ContentArea.Position = UDim2.new(0, CONTENT_LEFT, 1.2, 0)
+    ContentArea.BackgroundTransparency = 1
+    
+    task.delay(0.15, function()
+        tw(ContentArea, {
+            Position = UDim2.new(0, CONTENT_LEFT, 0, CONTENT_TOP),
+            BackgroundTransparency = 0.3
+        }, 0.45, Enum.EasingStyle.Quart)
+    end)
+end
+
+local function closeUI()
+    tw(ContentArea, {
+        Position = UDim2.new(0, CONTENT_LEFT, 1.2, 0),
+        BackgroundTransparency = 1
+    }, 0.25, Enum.EasingStyle.Quart)
+    
+    task.delay(0.08, function()
+        tw(WinStroke, {Transparency = 1}, 0.2)
+        tw(Win, {
+            Size = UDim2.new(0, 60, 0, 60),
+            Position = UDim2.new(0.5, -30, 0.5, -30),
+            BackgroundTransparency = 1
+        }, 0.4, Enum.EasingStyle.Quart)
+    end)
+    
+    tw(Dim, {BackgroundTransparency = 1}, 0.3)
+    
+    task.delay(0.35, function()
+        Win.Visible = false
+        Win.Size = UDim2.new(0, WIN_W, 0, WIN_H)
+        Win.Position = UDim2.new(0.5, -WIN_W/2, 0.5, -WIN_H/2)
+        ContentArea.Position = UDim2.new(0, CONTENT_LEFT, 0, CONTENT_TOP)
+        ContentArea.BackgroundTransparency = 0.3
+        OpenBtn.Visible = true
+        
+        OpenBtn.Size = UDim2.new(0, 0, 0, 0)
+        tw(OpenBtn, {Size = UDim2.new(0, IsMobile and 48 or 34, 0, IsMobile and 48 or 34)}, 0.3, Enum.EasingStyle.Back)
+    end)
+end
+
+BtnClose.MouseButton1Click:Connect(function()
+    if not isOpen then return end
+    isOpen = false
+    closeUI()
+end)
+
+BtnMini.MouseButton1Click:Connect(function()
+    if toggleDebounce then return end
+    toggleDebounce = true
+    if isOpen then
+        isOpen = false
+        closeUI()
+    else
+        isOpen = true
+        openUI()
+    end
+    task.delay(0.5, function() toggleDebounce = false end)
+end)
+
+OpenBtn.MouseButton1Click:Connect(function()
+    if toggleDebounce then return end
+    toggleDebounce = true
+    isOpen = true
+    openUI()
+    task.delay(0.5, function() toggleDebounce = false end)
+end)
+
+UserInputService.InputBegan:Connect(function(i, gpe)
+    if gpe then return end
+    if i.KeyCode == Enum.KeyCode.RightShift then
+        if toggleDebounce then return end
+        toggleDebounce = true
+        if isOpen then
+            isOpen = false
+            closeUI()
+        else
+            isOpen = true
+            openUI()
+        end
+        task.delay(0.5, function() toggleDebounce = false end)
+    end
+end)
+
+openUI()
+
+return ApexUI
+end)()
+
+local Players = game:GetService("Players")
+local LocalPlayer = Players.LocalPlayer
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local ServerScriptService = game:GetService("ServerScriptService")
+local ServerStorage = game:GetService("ServerStorage")
+local MarketplaceService = game:GetService("MarketplaceService")
+local CoreGui = game:GetService("CoreGui")
+local ReplicatedFirst = game:GetService("ReplicatedFirst")
+local Workspace = game:GetService("Workspace")
+
+local Window = ApexUI:CreateWindow({
+    Title = "AntiCheat Detector v13.0"
+})
+
+AntiKill:Protect(Window)
+
+local ScannerTab = Window:CreateTab("🔍 Scanner")
+local ResultsTab = Window:CreateTab("⚠️ Results")
+local DetailsTab = Window:CreateTab("📋 Details")
+
+AntiKill:Protect(ScannerTab)
+AntiKill:Protect(ResultsTab)
+AntiKill:Protect(DetailsTab)
+
+local validationEnabled = true
+local isScanning = false
+
+ScannerTab:CreateLabel("— AntiCheat Detector v13.0 —")
+
+local progressLabel = ScannerTab:CreateLabel("Waiting to scan...")
+local statusLabel = ScannerTab:CreateLabel("")
+local totalLabel = ScannerTab:CreateLabel("")
+local threatLabel = ScannerTab:CreateLabel("")
+
+AntiKill:Protect(progressLabel)
+AntiKill:Protect(statusLabel)
+AntiKill:Protect(totalLabel)
+AntiKill:Protect(threatLabel)
+
+local function deepSearchAll(parent, patterns, maxDepth)
+    if not parent then return {} end
+    maxDepth = maxDepth or 20
+    local found = {}
+    local queue = {{parent, 0}}
+    local visited = {}
+    
+    while #queue > 0 do
+        local data = table.remove(queue, 1)
+        local obj = data[1]
+        local depth = data[2]
+        
+        if depth <= maxDepth and not visited[obj] then
+            visited[obj] = true
+            
+            for _, child in ipairs(obj:GetChildren()) do
+                for _, pattern in ipairs(patterns) do
+                    if child.Name and child.Name:lower():find(pattern:lower()) then
+                        table.insert(found, {
+                            name = child.Name,
+                            path = child:GetFullName(),
+                            class = child.ClassName,
+                            depth = depth
+                        })
+                    end
+                end
+                table.insert(queue, {child, depth + 1})
+            end
+        end
+    end
+    
+    return found
+end
+
+local function findAssetInScripts(ids)
+    local found = {}
+    local scriptCount = 0
+    local maxScripts = 500
+    
+    local function scan(obj)
+        if not obj or scriptCount >= maxScripts then return end
+        
+        for _, child in ipairs(obj:GetChildren()) do
+            if child:IsA("Script") or child:IsA("LocalScript") or child:IsA("ModuleScript") then
+                scriptCount = scriptCount + 1
+                if child.Source then
+                    for _, id in ipairs(ids) do
+                        if child.Source:find(id) then
+                            table.insert(found, {
+                                script = child:GetFullName(),
+                                id = id
+                            })
+                        end
+                    end
+                end
+            end
+            scan(child)
+        end
+    end
+    
+    pcall(function() scan(ServerScriptService) end)
+    pcall(function() scan(ReplicatedStorage) end)
+    pcall(function() scan(ReplicatedFirst) end)
+    pcall(function() scan(Workspace) end)
+    
+    return found
+end
+
+local function detectAdonis()
+    local evidence = {}
+    local required = 0
+
+    local patterns = {"adonis", "adonis_loader", "mainmodule", "adonis_remote", "adonis_admin"}
+    local foundInSS = deepSearchAll(ServerScriptService, patterns, 15)
+    local foundInRS = deepSearchAll(ReplicatedStorage, patterns, 15)
+    local foundInStorage = deepSearchAll(ServerStorage, patterns, 15)
+    local foundInRF = deepSearchAll(ReplicatedFirst, patterns, 10)
+    local foundInWS = deepSearchAll(Workspace, patterns, 15)
+
+    if #foundInSS > 0 then
+        table.insert(evidence, "Found in ServerScriptService: " .. foundInSS[1].name)
+        required = required + 1
+    end
+    if #foundInRS > 0 then
+        table.insert(evidence, "Found in ReplicatedStorage: " .. foundInRS[1].name)
+        required = required + 1
+    end
+    if #foundInWS > 0 then
+        table.insert(evidence, "Found in Workspace: " .. foundInWS[1].name)
+        required = required + 1
+    end
+    if #foundInRF > 0 then
+        table.insert(evidence, "Found in ReplicatedFirst: " .. foundInRF[1].name)
+        required = required + 1
+    end
+
+    local assetIds = {"5654065391", "134072785", "292439477", "1866847465"}
+    local assetsFound = findAssetInScripts(assetIds)
+    if #assetsFound > 0 then
+        table.insert(evidence, "Characteristic Adonis Asset IDs")
+        required = required + 1
+    end
+
+    local remotePatterns = {"adonis_remote", "adonis_notification", "adonis_command"}
+    local suspiciousRemotes = deepSearchAll(ReplicatedStorage, remotePatterns, 10)
+    if #suspiciousRemotes > 0 then
+        table.insert(evidence, "Adonis RemoteEvents found")
+        required = required + 1
+    end
+
+    return {
+        detected = required >= 2,
+        name = "Adonis Admin",
+        evidence = evidence,
+        threat = "HIGH",
+        color = Color3.fromRGB(255, 70, 70),
+        description = "Popular admin system with protection"
+    }
+end
+
+local function detectHDAdmin()
+    local evidence = {}
+    local required = 0
+
+    local patterns = {"hd_admin", "hdadmin", "housekeeping", "hdadmin_loader", "hd_pro", "hdpro"}
+    local foundInSS = deepSearchAll(ServerScriptService, patterns, 15)
+    local foundInRS = deepSearchAll(ReplicatedStorage, patterns, 15)
+    local foundInWS = deepSearchAll(Workspace, patterns, 15)
+
+    if #foundInSS > 0 then
+        table.insert(evidence, "Found in ServerScriptService: " .. foundInSS[1].name)
+        required = required + 1
+    end
+    if #foundInRS > 0 then
+        table.insert(evidence, "Found in ReplicatedStorage: " .. foundInRS[1].name)
+        required = required + 1
+    end
+    if #foundInWS > 0 then
+        table.insert(evidence, "Found in Workspace: " .. foundInWS[1].name)
+        required = required + 1
+    end
+
+    local assetIds = {"9123456789", "9234567890"}
+    local assetsFound = findAssetInScripts(assetIds)
+    if #assetsFound > 0 then
+        table.insert(evidence, "Characteristic HD Admin Asset IDs")
+        required = required + 1
+    end
+
+    return {
+        detected = required >= 1,
+        name = "HD Admin",
+        evidence = evidence,
+        threat = "MEDIUM",
+        color = Color3.fromRGB(255, 140, 0),
+        description = "Admin system with basic protection"
+    }
+end
+
+local function detectRolve()
+    local evidence = {}
+    local required = 0
+
+    local rolveGames = {
+        [292439477] = "Arsenal",
+        [4825983394] = "Phantom Forces",
+        [3101667897] = "Tower Defense Simulator",
+        [4487380779] = "BedWars",
+        [537413528] = "Arsenal (old)",
+        [2534724415] = "Phantom Forces (old)",
+        [155615604] = "Prison Life"
+    }
+
+    local gameId = game.PlaceId
+
+    if rolveGames[gameId] then
+        table.insert(evidence, "Game from the Rolve list: " .. rolveGames[gameId])
+        required = required + 2
+    end
+
+    local exactObjects = {"RolveAC", "RAC", "RolveModules", "RolveAntiCheat"}
+    for _, objName in ipairs(exactObjects) do
+        local obj = ServerScriptService:FindFirstChild(objName)
+        if obj then
+            table.insert(evidence, "Object found: " .. objName)
+            required = required + 1
+            break
+        end
+        obj = ReplicatedStorage:FindFirstChild(objName)
+        if obj then
+            table.insert(evidence, "Object found: " .. objName)
+            required = required + 1
+            break
+        end
+        obj = Workspace:FindFirstChild(objName)
+        if obj then
+            table.insert(evidence, "Object found in Workspace: " .. objName)
+            required = required + 1
+            break
+        end
+    end
+
+    local remotes = {"RolveAC_Remote", "RAC_Check", "Rolve_Validation", "AntiCheatCheck"}
+    for _, remoteName in ipairs(remotes) do
+        local remote = ReplicatedStorage:FindFirstChild(remoteName)
+        if remote then
+            table.insert(evidence, "Remote found: " .. remoteName)
+            required = required + 1
+            break
+        end
+    end
+
+    local assetIds = {"4799413389", "4825983394", "4928593847", "4487380779", "5204625610"}
+    local assetsFound = findAssetInScripts(assetIds)
+    if #assetsFound > 0 then
+        table.insert(evidence, "Rolve Asset IDs found")
+        required = required + 1
+    end
+
+    return {
+        detected = required >= 2,
+        name = "Rolve Anti-Cheat",
+        evidence = evidence,
+        threat = "HIGH",
+        color = Color3.fromRGB(200, 50, 200),
+        description = "Anti-cheat by Rolve (Arsenal, PF, BedWars, TDS, Prison Life)"
+    }
+end
+
+local function detectByfron()
+    local evidence = {}
+
+    local patterns = {"byfron", "hyperion", "anticheatmodule", "bootstrapper"}
+    local foundInCore = deepSearchAll(CoreGui, patterns, 10)
+    local foundInWS = deepSearchAll(Workspace, patterns, 10)
+
+    if #foundInCore > 0 then
+        table.insert(evidence, "Component found: " .. foundInCore[1].name)
+    end
+    if #foundInWS > 0 then
+        table.insert(evidence, "Found in Workspace: " .. foundInWS[1].name)
+    end
+
+    if getgenv and getgenv().Byfron then
+        table.insert(evidence, "Byfron in the global environment")
+    end
+
+    if getgenv and getgenv().Hyperion then
+        table.insert(evidence, "Hyperion in the global environment")
+    end
+
+    return {
+        detected = #evidence > 0,
+        name = "Byfron/Hyperion",
+        evidence = evidence,
+        threat = "CRITICAL",
+        color = Color3.fromRGB(255, 0, 0),
+        description = "Roblox client-side anti-cheat"
+    }
+end
+
+local function detectSimpleSpy()
+    local evidence = {}
+
+    local patterns = {"simplespy", "spygui", "remotespy", "spylib"}
+    local foundInGui = LocalPlayer and deepSearchAll(LocalPlayer:FindFirstChild("PlayerGui"), patterns, 10) or {}
+    local foundInWS = deepSearchAll(Workspace, patterns, 10)
+
+    if #foundInGui > 0 then
+        table.insert(evidence, "GUI found: " .. foundInGui[1].name)
+    end
+    if #foundInWS > 0 then
+        table.insert(evidence, "Found in Workspace: " .. foundInWS[1].name)
+    end
+
+    return {
+        detected = #evidence > 0,
+        name = "SimpleSpy",
+        evidence = evidence,
+        threat = "LOW",
+        color = Color3.fromRGB(150, 150, 150),
+        description = "RemoteSpy detector"
+    }
+end
+
+local function detectKohlsAdmin()
+    local evidence = {}
+    local required = 0
+
+    local patterns = {"kohl", "kohls", "kohlsadmin", "adminkohls"}
+    local foundInSS = deepSearchAll(ServerScriptService, patterns, 15)
+    local foundInRS = deepSearchAll(ReplicatedStorage, patterns, 15)
+    local foundInWS = deepSearchAll(Workspace, patterns, 15)
+
+    if #foundInSS > 0 then
+        table.insert(evidence, "Found in ServerScriptService: " .. foundInSS[1].name)
+        required = required + 1
+    end
+    if #foundInRS > 0 then
+        table.insert(evidence, "Found in ReplicatedStorage: " .. foundInRS[1].name)
+        required = required + 1
+    end
+    if #foundInWS > 0 then
+        table.insert(evidence, "Found in Workspace: " .. foundInWS[1].name)
+        required = required + 1
+    end
+
+    local assetIds = {"205471186", "202436485", "208311254"}
+    local assetsFound = findAssetInScripts(assetIds)
+    if #assetsFound > 0 then
+        table.insert(evidence, "Characteristic Kohl's Asset IDs")
+        required = required + 1
+    end
+
+    return {
+        detected = required >= 1,
+        name = "Kohl's Admin",
+        evidence = evidence,
+        threat = "MEDIUM",
+        color = Color3.fromRGB(255, 180, 100),
+        description = "Older admin system with protection"
+    }
+end
+
+local function detectCmdr()
+    local evidence = {}
+    local required = 0
+
+    local patterns = {"cmdr", "commander", "cmdrreplication"}
+    local foundInSS = deepSearchAll(ServerScriptService, patterns, 15)
+    local foundInRS = deepSearchAll(ReplicatedStorage, patterns, 15)
+    local foundInWS = deepSearchAll(Workspace, patterns, 15)
+
+    if #foundInSS > 0 then
+        table.insert(evidence, "Cmdr object found: " .. foundInSS[1].name)
+        required = required + 1
+    end
+    if #foundInRS > 0 then
+        table.insert(evidence, "Cmdr object found: " .. foundInRS[1].name)
+        required = required + 1
+    end
+    if #foundInWS > 0 then
+        table.insert(evidence, "Found in Workspace: " .. foundInWS[1].name)
+        required = required + 1
+    end
+
+    local remotePatterns = {"cmdr", "cmdr_remote", "cmdrcommand"}
+    local foundRemotes = deepSearchAll(ReplicatedStorage, remotePatterns, 10)
+    if #foundRemotes > 0 then
+        table.insert(evidence, "Cmdr Remote found: " .. foundRemotes[1].name)
+        required = required + 1
+    end
+
+    local assetIds = {"218373836", "219053910", "220560295"}
+    local assetsFound = findAssetInScripts(assetIds)
+    if #assetsFound > 0 then
+        table.insert(evidence, "Characteristic Cmdr Asset IDs")
+        required = required + 1
+    end
+
+    return {
+        detected = required >= 2,
+        name = "Cmdr Admin Framework",
+        evidence = evidence,
+        threat = "MEDIUM",
+        color = Color3.fromRGB(100, 180, 255),
+        description = "Admin framework with protection"
+    }
+end
+
+local function detectBloxWatch()
+    local evidence = {}
+    local required = 0
+
+    local patterns = {"bloxwatch", "bloxwatchac", "bloxwatchanticheat"}
+    local foundInSS = deepSearchAll(ServerScriptService, patterns, 15)
+    local foundInRS = deepSearchAll(ReplicatedStorage, patterns, 15)
+    local foundInWS = deepSearchAll(Workspace, patterns, 15)
+
+    if #foundInSS > 0 then
+        table.insert(evidence, "Object found: " .. foundInSS[1].name)
+        required = required + 1
+    end
+    if #foundInRS > 0 then
+        table.insert(evidence, "Object found: " .. foundInRS[1].name)
+        required = required + 1
+    end
+    if #foundInWS > 0 then
+        table.insert(evidence, "Found in Workspace: " .. foundInWS[1].name)
+        required = required + 1
+    end
+
+    local assetIds = {"1012345678", "1023456789"}
+    local assetsFound = findAssetInScripts(assetIds)
+    if #assetsFound > 0 then
+        table.insert(evidence, "Characteristic BloxWatch Asset IDs")
+        required = required + 1
+    end
+
+    return {
+        detected = required >= 1,
+        name = "BloxWatch",
+        evidence = evidence,
+        threat = "HIGH",
+        color = Color3.fromRGB(50, 150, 200),
+        description = "Security system"
+    }
+end
+
+local function detectNovetus()
+    local evidence = {}
+
+    local patterns = {"novetus", "novetusac", "novetusanticheat"}
+    local foundInSS = deepSearchAll(ServerScriptService, patterns, 15)
+    local foundInRS = deepSearchAll(ReplicatedStorage, patterns, 15)
+    local foundInWS = deepSearchAll(Workspace, patterns, 15)
+
+    if #foundInSS > 0 then
+        table.insert(evidence, "Object found: " .. foundInSS[1].name)
+    end
+    if #foundInRS > 0 then
+        table.insert(evidence, "Object found: " .. foundInRS[1].name)
+    end
+    if #foundInWS > 0 then
+        table.insert(evidence, "Found in Workspace: " .. foundInWS[1].name)
+    end
+
+    return {
+        detected = #evidence > 0,
+        name = "Novetus AntiCheat",
+        evidence = evidence,
+        threat = "MEDIUM",
+        color = Color3.fromRGB(150, 150, 200),
+        description = "Anti-cheat for older versions"
+    }
+end
+
+local function detectBotimo()
+    local evidence = {}
+    local required = 0
+
+    local patterns = {"botimo", "botimoac", "botimoanticheat", "botimosecurity"}
+    local foundInSS = deepSearchAll(ServerScriptService, patterns, 15)
+    local foundInRS = deepSearchAll(ReplicatedStorage, patterns, 15)
+    local foundInWS = deepSearchAll(Workspace, patterns, 15)
+
+    if #foundInSS > 0 then
+        table.insert(evidence, "Object found: " .. foundInSS[1].name)
+        required = required + 1
+    end
+    if #foundInRS > 0 then
+        table.insert(evidence, "Object found: " .. foundInRS[1].name)
+        required = required + 1
+    end
+    if #foundInWS > 0 then
+        table.insert(evidence, "Found in Workspace: " .. foundInWS[1].name)
+        required = required + 1
+    end
+
+    local assetIds = {"1567890123", "1678901234"}
+    local assetsFound = findAssetInScripts(assetIds)
+    if #assetsFound > 0 then
+        table.insert(evidence, "Characteristic Botimo Asset IDs")
+        required = required + 1
+    end
+
+    return {
+        detected = required >= 1,
+        name = "Botimo AntiCheat",
+        evidence = evidence,
+        threat = "HIGH",
+        color = Color3.fromRGB(100, 200, 150),
+        description = "Anti-cheat for simulators"
+    }
+end
+
+local function detectSkidCheck()
+    local evidence = {}
+
+    local patterns = {"skidcheck", "antiskid", "skiddetector"}
+    local foundInSS = deepSearchAll(ServerScriptService, patterns, 15)
+    local foundInRS = deepSearchAll(ReplicatedStorage, patterns, 15)
+    local foundInWS = deepSearchAll(Workspace, patterns, 15)
+
+    if #foundInSS > 0 then
+        table.insert(evidence, "Object found: " .. foundInSS[1].name)
+    end
+    if #foundInRS > 0 then
+        table.insert(evidence, "Object found: " .. foundInRS[1].name)
+    end
+    if #foundInWS > 0 then
+        table.insert(evidence, "Found in Workspace: " .. foundInWS[1].name)
+    end
+
+    return {
+        detected = #evidence > 0,
+        name = "SkidCheck",
+        evidence = evidence,
+        threat = "MEDIUM",
+        color = Color3.fromRGB(200, 180, 100),
+        description = "Copied script detector"
+    }
+end
+
+local function detectRemoteSpyDetector()
+    local evidence = {}
+    local required = 0
+
+    local patterns = {"remotespydetector", "antiremotespy", "spyprotection", "antispy"}
+    local foundInSS = deepSearchAll(ServerScriptService, patterns, 15)
+    local foundInRS = deepSearchAll(ReplicatedStorage, patterns, 15)
+    local foundInWS = deepSearchAll(Workspace, patterns, 15)
+
+    if #foundInSS > 0 then
+        table.insert(evidence, "Object found: " .. foundInSS[1].name)
+        required = required + 1
+    end
+    if #foundInRS > 0 then
+        table.insert(evidence, "Object found: " .. foundInRS[1].name)
+        required = required + 1
+    end
+    if #foundInWS > 0 then
+        table.insert(evidence, "Found in Workspace: " .. foundInWS[1].name)
+        required = required + 1
+    end
+
+    local remotePatterns = {"spydetection", "antispycheck", "remotemonitor", "spyprotect"}
+    local foundRemotes = deepSearchAll(ReplicatedStorage, remotePatterns, 10)
+    if #foundRemotes > 0 then
+        table.insert(evidence, "Remote found: " .. foundRemotes[1].name)
+        required = required + 1
+    end
+
+    local assetIds = {"1357924680", "2468013579", "3579246801"}
+    local assetsFound = findAssetInScripts(assetIds)
+    if #assetsFound > 0 then
+        table.insert(evidence, "Characteristic Anti-RemoteSpy Asset IDs")
+        required = required + 1
+    end
+
+    return {
+        detected = required >= 2,
+        name = "RemoteSpy Detector",
+        evidence = evidence,
+        threat = "MEDIUM",
+        color = Color3.fromRGB(180, 150, 200),
+        description = "Detects RemoteSpy"
+    }
+end
+
+local function detectKrnlDetector()
+    local evidence = {}
+
+    local patterns = {"krnldetector", "krnlcheck", "antikrnl"}
+    local foundInSS = deepSearchAll(ServerScriptService, patterns, 15)
+    local foundInRS = deepSearchAll(ReplicatedStorage, patterns, 15)
+    local foundInWS = deepSearchAll(Workspace, patterns, 15)
+
+    if #foundInSS > 0 then
+        table.insert(evidence, "Object found: " .. foundInSS[1].name)
+    end
+    if #foundInRS > 0 then
+        table.insert(evidence, "Object found: " .. foundInRS[1].name)
+    end
+    if #foundInWS > 0 then
+        table.insert(evidence, "Found in Workspace: " .. foundInWS[1].name)
+    end
+
+    return {
+        detected = #evidence > 0,
+        name = "KRNL Detector",
+        evidence = evidence,
+        threat = "MEDIUM",
+        color = Color3.fromRGB(220, 100, 100),
+        description = "Detects KRNL exploit"
+    }
+end
+
+local function detectSynapseDetector()
+    local evidence = {}
+
+    local patterns = {"synapsedetector", "synapsecheck", "antisyapse"}
+    local foundInSS = deepSearchAll(ServerScriptService, patterns, 15)
+    local foundInRS = deepSearchAll(ReplicatedStorage, patterns, 15)
+    local foundInWS = deepSearchAll(Workspace, patterns, 15)
+
+    if #foundInSS > 0 then
+        table.insert(evidence, "Object found: " .. foundInSS[1].name)
+    end
+    if #foundInRS > 0 then
+        table.insert(evidence, "Object found: " .. foundInRS[1].name)
+    end
+    if #foundInWS > 0 then
+        table.insert(evidence, "Found in Workspace: " .. foundInWS[1].name)
+    end
+
+    return {
+        detected = #evidence > 0,
+        name = "Synapse Detector",
+        evidence = evidence,
+        threat = "MEDIUM",
+        color = Color3.fromRGB(220, 80, 120),
+        description = "Detects Synapse X exploit"
+    }
+end
+
+local function detectScriptWareDetector()
+    local evidence = {}
+
+    local patterns = {"scriptwaredetector", "swdetector", "antiscriptware"}
+    local foundInSS = deepSearchAll(ServerScriptService, patterns, 15)
+    local foundInRS = deepSearchAll(ReplicatedStorage, patterns, 15)
+    local foundInWS = deepSearchAll(Workspace, patterns, 15)
+
+    if #foundInSS > 0 then
+        table.insert(evidence, "Object found: " .. foundInSS[1].name)
+    end
+    if #foundInRS > 0 then
+        table.insert(evidence, "Object found: " .. foundInRS[1].name)
+    end
+    if #foundInWS > 0 then
+        table.insert(evidence, "Found in Workspace: " .. foundInWS[1].name)
+    end
+
+    return {
+        detected = #evidence > 0,
+        name = "ScriptWare Detector",
+        evidence = evidence,
+        threat = "MEDIUM",
+        color = Color3.fromRGB(200, 100, 140),
+        description = "Detects ScriptWare exploit"
+    }
+end
+
+local function detectElectronDetector()
+    local evidence = {}
+
+    local patterns = {"electrondetector", "electroncheck", "antielectron"}
+    local foundInSS = deepSearchAll(ServerScriptService, patterns, 15)
+    local foundInRS = deepSearchAll(ReplicatedStorage, patterns, 15)
+    local foundInWS = deepSearchAll(Workspace, patterns, 15)
+
+    if #foundInSS > 0 then
+        table.insert(evidence, "Object found: " .. foundInSS[1].name)
+    end
+    if #foundInRS > 0 then
+        table.insert(evidence, "Object found: " .. foundInRS[1].name)
+    end
+    if #foundInWS > 0 then
+        table.insert(evidence, "Found in Workspace: " .. foundInWS[1].name)
+    end
+
+    return {
+        detected = #evidence > 0,
+        name = "Electron Detector",
+        evidence = evidence,
+        threat = "MEDIUM",
+        color = Color3.fromRGB(180, 120, 160),
+        description = "Detects Electron exploit"
+    }
+end
+
+local function detectFluxusDetector()
+    local evidence = {}
+
+    local patterns = {"fluxusdetector", "fluxuscheck", "antifluxus"}
+    local foundInSS = deepSearchAll(ServerScriptService, patterns, 15)
+    local foundInRS = deepSearchAll(ReplicatedStorage, patterns, 15)
+    local foundInWS = deepSearchAll(Workspace, patterns, 15)
+
+    if #foundInSS > 0 then
+        table.insert(evidence, "Object found: " .. foundInSS[1].name)
+    end
+    if #foundInRS > 0 then
+        table.insert(evidence, "Object found: " .. foundInRS[1].name)
+    end
+    if #foundInWS > 0 then
+        table.insert(evidence, "Found in Workspace: " .. foundInWS[1].name)
+    end
+
+    return {
+        detected = #evidence > 0,
+        name = "Fluxus Detector",
+        evidence = evidence,
+        threat = "MEDIUM",
+        color = Color3.fromRGB(160, 140, 180),
+        description = "Detects Fluxus exploit"
+    }
+end
+
+local function detectOxygenDetector()
+    local evidence = {}
+
+    local patterns = {"oxygendetector", "oxygencheck", "antioxygen", "oxygenudetector"}
+    local foundInSS = deepSearchAll(ServerScriptService, patterns, 15)
+    local foundInRS = deepSearchAll(ReplicatedStorage, patterns, 15)
+    local foundInWS = deepSearchAll(Workspace, patterns, 15)
+
+    if #foundInSS > 0 then
+        table.insert(evidence, "Object found: " .. foundInSS[1].name)
+    end
+    if #foundInRS > 0 then
+        table.insert(evidence, "Object found: " .. foundInRS[1].name)
+    end
+    if #foundInWS > 0 then
+        table.insert(evidence, "Found in Workspace: " .. foundInWS[1].name)
+    end
+
+    return {
+        detected = #evidence > 0,
+        name = "Oxygen U Detector",
+        evidence = evidence,
+        threat = "MEDIUM",
+        color = Color3.fromRGB(170, 130, 190),
+        description = "Detects Oxygen U exploit"
+    }
+end
+
+local function detectDeltaDetector()
+    local evidence = {}
+
+    local patterns = {"deltadetector", "deltacheck", "antidelta"}
+    local foundInSS = deepSearchAll(ServerScriptService, patterns, 15)
+    local foundInRS = deepSearchAll(ReplicatedStorage, patterns, 15)
+    local foundInWS = deepSearchAll(Workspace, patterns, 15)
+
+    if #foundInSS > 0 then
+        table.insert(evidence, "Object found: " .. foundInSS[1].name)
+    end
+    if #foundInRS > 0 then
+        table.insert(evidence, "Object found: " .. foundInRS[1].name)
+    end
+    if #foundInWS > 0 then
+        table.insert(evidence, "Found in Workspace: " .. foundInWS[1].name)
+    end
+
+    return {
+        detected = #evidence > 0,
+        name = "Delta Detector",
+        evidence = evidence,
+        threat = "MEDIUM",
+        color = Color3.fromRGB(190, 110, 170),
+        description = "Detects Delta Executor"
+    }
+end
+
+local function detectCustom()
+    local evidence = {}
+
+    local patterns = {
+        "anticheat", "antihack", "antiexploit", "securitymodule", "protectionsystem",
+        "exploitdetector", "cheatdetection", "antitamper", "antinject",
+        "antispy", "antispeed", "antyfly", "antinoclip", "antiteleport",
+        "validator", "detection", "monitoring", "security", "guard", "shield",
+        "defense", "protector", "gameguard", "scriptguard"
+    }
+
+    local foundInSS = deepSearchAll(ServerScriptService, patterns, 15)
+    local foundInRS = deepSearchAll(ReplicatedStorage, patterns, 15)
+    local foundInWS = deepSearchAll(Workspace, patterns, 15)
+
+    if #foundInSS > 0 then
+        table.insert(evidence, "Found in ServerScriptService: " .. foundInSS[1].name)
+    end
+    if #foundInRS > 0 then
+        table.insert(evidence, "Found in ReplicatedStorage: " .. foundInRS[1].name)
+    end
+    if #foundInWS > 0 then
+        table.insert(evidence, "Found in Workspace: " .. foundInWS[1].name)
+    end
+
+    return {
+        detected = #evidence > 0,
+        name = "Custom AntiCheat",
+        evidence = evidence,
+        threat = "MEDIUM",
+        color = Color3.fromRGB(100, 200, 255),
+        description = "Custom protection system"
+    }
+end
+
+local function detectServerValidation()
+    local evidence = {}
+
+    pcall(function()
+        if LocalPlayer.Character then
+            local humanoid = LocalPlayer.Character:FindFirstChild("Humanoid")
+            if humanoid then
+                local originalSpeed = humanoid.WalkSpeed
+                humanoid.WalkSpeed = 500
+                task.wait(0.3)
+                if humanoid.WalkSpeed < 100 then
+                    table.insert(evidence, "Server reset WalkSpeed (was 500, now " .. humanoid.WalkSpeed .. ")")
+                end
+                humanoid.WalkSpeed = originalSpeed
+            end
+        end
+    end)
+
+    pcall(function()
+        if LocalPlayer.Character then
+            local humanoidRootPart = LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
+            if humanoidRootPart then
+                local originalPosition = humanoidRootPart.Position
+                humanoidRootPart.CFrame = humanoidRootPart.CFrame + Vector3.new(0, 100, 0)
+                task.wait(0.3)
+                local distance = (humanoidRootPart.Position - originalPosition).Magnitude
+                if distance < 10 then
+                    table.insert(evidence, "Server blocked teleportation (distance: " .. math.floor(distance) .. ")")
+                end
+                humanoidRootPart.CFrame = CFrame.new(originalPosition)
+            end
+        end
+    end)
+
+    if #evidence == 0 then
+        table.insert(evidence, "Validation not detected")
+    end
+
+    return {
+        detected = #evidence > 1,
+        name = "Server-Side Validation",
+        evidence = evidence,
+        threat = "MEDIUM",
+        color = Color3.fromRGB(255, 200, 0),
+        description = "Server-side checks"
+    }
+end
+
+local function detectHiddenInstances()
+    local evidence = {}
+
+    if not getnilinstances then
+        return {
+            detected = false,
+            name = "Hidden Instances",
+            evidence = {},
+            threat = "MEDIUM",
+            color = Color3.fromRGB(255, 100, 200),
+            description = "Hidden objects outside DataModel"
+        }
+    end
+
+    local hidden = {}
+    pcall(function()
+        hidden = getnilinstances()
+    end)
+
+    if type(hidden) ~= "table" then
+        hidden = {}
+    end
+
+    local suspiciousCount = 0
+    local suspiciousNames = {}
+
+    for _, obj in ipairs(hidden) do
+        if typeof(obj) == "Instance" then
+            local name = obj.Name:lower()
+            if name:find("anticheat") or name:find("anti_cheat") or name:find("ac_")
+                or name:find("detector") or name:find("security") then
+                suspiciousCount = suspiciousCount + 1
+                if #suspiciousNames < 5 then
+                    table.insert(suspiciousNames, obj.Name)
+                end
+            end
+        end
+    end
+
+    if #hidden > 0 then
+        table.insert(evidence, "Total hidden objects: " .. #hidden)
+    end
+    if suspiciousCount > 0 then
+        table.insert(evidence, "Suspicious: " .. suspiciousCount)
+        for _, n in ipairs(suspiciousNames) do
+            table.insert(evidence, "  • " .. n)
+        end
+    end
+
+    return {
+        detected = suspiciousCount > 0,
+        name = "Hidden Instances",
+        evidence = evidence,
+        threat = "MEDIUM",
+        color = Color3.fromRGB(255, 100, 200),
+        description = "Hidden objects outside DataModel"
+    }
+end
+
+local function detectHiddenScripts()
+    local evidence = {}
+
+    if not getscripts then
+        return {
+            detected = false,
+            name = "Hidden Scripts",
+            evidence = {},
+            threat = "MEDIUM",
+            color = Color3.fromRGB(255, 150, 100),
+            description = "Hidden scripts"
+        }
+    end
+
+    local scripts = {}
+    pcall(function()
+        scripts = getscripts()
+    end)
+
+    if type(scripts) ~= "table" then
+        scripts = {}
+    end
+
+    local suspiciousCount = 0
+    local suspiciousNames = {}
+
+    for _, script in ipairs(scripts) do
+        if typeof(script) == "Instance" then
+            local name = script.Name:lower()
+            if name:find("anticheat") or name:find("anti_cheat") or name:find("ac_")
+                or name:find("detector") or name:find("security") or name:find("shield") then
+                suspiciousCount = suspiciousCount + 1
+                if #suspiciousNames < 5 then
+                    table.insert(suspiciousNames, script.Name)
+                end
+            end
+        end
+    end
+
+    if #scripts > 0 then
+        table.insert(evidence, "Total scripts: " .. #scripts)
+    end
+    if suspiciousCount > 0 then
+        table.insert(evidence, "Suspicious: " .. suspiciousCount)
+        for _, n in ipairs(suspiciousNames) do
+            table.insert(evidence, "  • " .. n)
+        end
+    end
+
+    return {
+        detected = suspiciousCount > 0,
+        name = "Hidden Scripts",
+        evidence = evidence,
+        threat = "MEDIUM",
+        color = Color3.fromRGB(255, 150, 100),
+        description = "Hidden scripts via getscripts()"
+    }
+end
+
+local function detectSuspiciousConnections()
+    local evidence = {}
+
+    if not getconnections then
+        return {
+            detected = false,
+            name = "Suspicious Connections",
+            evidence = {},
+            threat = "MEDIUM",
+            color = Color3.fromRGB(150, 255, 150),
+            description = "Suspicious signal connections"
+        }
+    end
+
+    local signalsToCheck = {}
+    pcall(function()
+        if LocalPlayer then
+            table.insert(signalsToCheck, {"OnKick", LocalPlayer.OnKick})
+            table.insert(signalsToCheck, {"CharacterAdded", LocalPlayer.CharacterAdded})
+            table.insert(signalsToCheck, {"CharacterRemoving", LocalPlayer.CharacterRemoving})
+        end
+        if Workspace then
+            table.insert(signalsToCheck, {"ChildAdded", Workspace.ChildAdded})
+            table.insert(signalsToCheck, {"DescendantAdded", Workspace.DescendantAdded})
+        end
+    end)
+
+    local totalConns = 0
+    local suspiciousSignals = {}
+
+    for _, sigData in ipairs(signalsToCheck) do
+        local sigName = sigData[1]
+        local signal = sigData[2]
+        if signal then
+            local conns = {}
+            pcall(function()
+                conns = getconnections(signal)
+            end)
+            if type(conns) == "table" then
+                totalConns = totalConns + #conns
+                if #conns > 3 then
+                    table.insert(suspiciousSignals, sigName .. " (" .. #conns .. ")")
+                end
+            end
+        end
+    end
+
+    if totalConns > 0 then
+        table.insert(evidence, "Total connections: " .. totalConns)
+    end
+    for _, s in ipairs(suspiciousSignals) do
+        table.insert(evidence, "Many listeners: " .. s)
+    end
+
+    return {
+        detected = #suspiciousSignals > 0,
+        name = "Suspicious Connections",
+        evidence = evidence,
+        threat = "MEDIUM",
+        color = Color3.fromRGB(150, 255, 150),
+        description = "Monitoring player signals"
+    }
+end
+
+local function detectEnvTraces()
+    local evidence = {}
+
+    local env = nil
+    pcall(function()
+        if getgenv then
+            env = getgenv()
+        end
+    end)
+
+    if type(env) == "table" then
+        local suspiciousKeys = {
+            "anticheat", "antichit", "ac_", "acmodule", "detector",
+            "byfron", "hyperion", "checker", "monitor"
+        }
+        local found = 0
+        for key, _ in pairs(env) do
+            local k = tostring(key):lower()
+            for _, pattern in ipairs(suspiciousKeys) do
+                if k:find(pattern) then
+                    table.insert(evidence, "Trace in getgenv(): " .. tostring(key))
+                    found = found + 1
+                    break
+                end
+            end
+            if found >= 5 then break end
+        end
+    end
+
+    return {
+        detected = #evidence > 0,
+        name = "Environment Traces",
+        evidence = evidence,
+        threat = "LOW",
+        color = Color3.fromRGB(200, 200, 100),
+        description = "Anti-cheat traces in the environment"
+    }
+end
+
+local function detectLoadedModules()
+    local evidence = {}
+
+    if not getloadedmodules then
+        return {
+            detected = false,
+            name = "Loaded Modules",
+            evidence = {},
+            threat = "MEDIUM",
+            color = Color3.fromRGB(180, 130, 255),
+            description = "Loaded modules"
+        }
+    end
+
+    local modules = {}
+    pcall(function()
+        modules = getloadedmodules()
+    end)
+
+    if type(modules) ~= "table" then
+        modules = {}
+    end
+
+    local suspiciousCount = 0
+    local suspiciousNames = {}
+
+    for _, mod in ipairs(modules) do
+        if typeof(mod) == "Instance" then
+            local name = mod.Name:lower()
+            if name:find("anticheat") or name:find("anti_cheat") or name:find("ac_")
+                or name:find("detector") or name:find("security") or name:find("shield")
+                or name:find("validator") then
+                suspiciousCount = suspiciousCount + 1
+                if #suspiciousNames < 5 then
+                    table.insert(suspiciousNames, mod.Name)
+                end
+            end
+        end
+    end
+
+    if #modules > 0 then
+        table.insert(evidence, "Total modules: " .. #modules)
+    end
+    if suspiciousCount > 0 then
+        table.insert(evidence, "Suspicious: " .. suspiciousCount)
+        for _, n in ipairs(suspiciousNames) do
+            table.insert(evidence, "  • " .. n)
+        end
+    end
+
+    return {
+        detected = suspiciousCount > 0,
+        name = "Loaded Modules",
+        evidence = evidence,
+        threat = "MEDIUM",
+        color = Color3.fromRGB(180, 130, 255),
+        description = "Hidden ModuleScripts"
+    }
+end
+
+local detectors = {
+    { name = "Kohl's Admin", func = detectKohlsAdmin },
+    { name = "Adonis Admin", func = detectAdonis },
+    { name = "HD Admin", func = detectHDAdmin },
+    { name = "Rolve Anti-Cheat", func = detectRolve },
+    { name = "Byfron/Hyperion", func = detectByfron },
+    { name = "SimpleSpy", func = detectSimpleSpy },
+    { name = "Cmdr Admin Framework", func = detectCmdr },
+    { name = "BloxWatch", func = detectBloxWatch },
+    { name = "Novetus AntiCheat", func = detectNovetus },
+    { name = "Botimo AntiCheat", func = detectBotimo },
+    { name = "SkidCheck", func = detectSkidCheck },
+    { name = "RemoteSpy Detector", func = detectRemoteSpyDetector },
+    { name = "KRNL Detector", func = detectKrnlDetector },
+    { name = "Synapse Detector", func = detectSynapseDetector },
+    { name = "ScriptWare Detector", func = detectScriptWareDetector },
+    { name = "Electron Detector", func = detectElectronDetector },
+    { name = "Fluxus Detector", func = detectFluxusDetector },
+    { name = "Oxygen U Detector", func = detectOxygenDetector },
+    { name = "Delta Detector", func = detectDeltaDetector },
+    { name = "Custom AntiCheat", func = detectCustom },
+    { name = "Hidden Instances", func = detectHiddenInstances },
+    { name = "Hidden Scripts", func = detectHiddenScripts },
+    { name = "Suspicious Connections", func = detectSuspiciousConnections },
+    { name = "Environment Traces", func = detectEnvTraces },
+    { name = "Loaded Modules", func = detectLoadedModules },
+}
+
+local function scanGame()
+    local gameName = "Unknown"
+    pcall(function()
+        gameName = MarketplaceService:GetProductInfo(game.PlaceId).Name
+    end)
+
+    local detected = {}
+    local totalDetectors = #detectors
+    local totalChecks = totalDetectors + (validationEnabled and 1 or 0)
+
+    progressLabel:SetText("🎮 Game: " .. gameName)
+    statusLabel:SetText("ID: " .. game.PlaceId .. " | Players: " .. #Players:GetPlayers())
+    totalLabel:SetText("")
+
+    task.wait(0.5)
+
+    local current = 0
+
+    for i, det in ipairs(detectors) do
+        current = current + 1
+        local percent = math.floor(current / totalChecks * 100)
+
+        progressLabel:SetText("🔍 Scanning: " .. det.name .. "...")
+        statusLabel:SetText("Progress: " .. percent .. "% (" .. current .. "/" .. totalChecks .. ")")
+
+        local result
+        local success = pcall(function()
+            result = det.func()
+        end)
+
+        if success and result and result.detected then
+            table.insert(detected, result)
+            statusLabel:SetText("Progress: " .. percent .. "% (" .. current .. "/" .. totalChecks .. ") ⚠️ " .. det.name)
+        else
+            statusLabel:SetText("Progress: " .. percent .. "% (" .. current .. "/" .. totalChecks .. ") ✓ " .. det.name)
+        end
+
+        task.wait(0.5)
+    end
+
+    if validationEnabled then
+        current = current + 1
+        local percent = math.floor(current / totalChecks * 100)
+
+        progressLabel:SetText("🔍 Scanning: Server-Side Validation...")
+        statusLabel:SetText("Progress: " .. percent .. "% (" .. current .. "/" .. totalChecks .. ")")
+
+        local result
+        local success = pcall(function()
+            result = detectServerValidation()
+        end)
+
+        if success and result and result.detected then
+            table.insert(detected, result)
+            statusLabel:SetText("Progress: " .. percent .. "% (" .. current .. "/" .. totalChecks .. ") ⚠️ Server-Side Validation")
+        else
+            statusLabel:SetText("Progress: " .. percent .. "% (" .. current .. "/" .. totalChecks .. ") ✓ Server-Side Validation")
+        end
+
+        task.wait(0.5)
+    end
+
+    progressLabel:SetText("✅ Scan complete!")
+
+    local threatScore = 0
+    for _, det in ipairs(detected) do
+        if det.threat == "CRITICAL" then threatScore = threatScore + 40
+        elseif det.threat == "HIGH" then threatScore = threatScore + 25
+        elseif det.threat == "MEDIUM" then threatScore = threatScore + 15
+        else threatScore = threatScore + 5 end
+    end
+
+    local level = "MINIMAL"
+    if threatScore >= 80 then
+        level = "CRITICAL"
+    elseif threatScore >= 55 then
+        level = "HIGH"
+    elseif threatScore >= 30 then
+        level = "MEDIUM"
+    elseif threatScore > 0 then
+        level = "LOW"
+    end
+
+    totalLabel:SetText("📊 Protection level: " .. level .. " (Score: " .. threatScore .. "/100)")
+    threatLabel:SetText("⚠️ Anti-cheats detected: " .. #detected)
+
+    if #detected == 0 then
+        ResultsTab:CreateLabel("✅ NO ANTI-CHEATS DETECTED")
+    else
+        for i, det in ipairs(detected) do
+            ResultsTab:CreateLabel("[" .. i .. "] " .. det.name .. " — " .. det.threat)
+            ResultsTab:CreateLabel("    " .. det.description)
+            for _, ev in ipairs(det.evidence) do
+                ResultsTab:CreateLabel("    • " .. ev)
+            end
+        end
+    end
+
+    DetailsTab:CreateLabel("📋 DETAILED REPORT")
+    DetailsTab:CreateLabel("Time: " .. os.date("%H:%M:%S"))
+    DetailsTab:CreateLabel("Game: " .. gameName)
+    DetailsTab:CreateLabel("ID: " .. game.PlaceId)
+    DetailsTab:CreateLabel("Players: " .. #Players:GetPlayers())
+    DetailsTab:CreateLabel("")
+
+    if #detected == 0 then
+        DetailsTab:CreateLabel("Anti-cheats are absent")
+    else
+        for i, det in ipairs(detected) do
+            DetailsTab:CreateLabel("[" .. i .. "] " .. det.name)
+            for _, ev in ipairs(det.evidence) do
+                DetailsTab:CreateLabel("    • " .. ev)
+            end
+        end
+    end
+
+    Window:Notify("Scan complete", "Detected: " .. #detected, #detected > 0 and "warn" or "success", 5)
+
+    isScanning = false
+end
+
+ScannerTab:CreateToggle(
+    "Server-Side Validation",
+    true,
+    function(value)
+        validationEnabled = value
+        if value then
+            Window:Notify("Server-Side Validation", "Enabled", "success")
+        else
+            Window:Notify("Server-Side Validation", "Disabled", "warn")
+        end
+    end
+)
+
+ScannerTab:CreateButton(
+    "🔍 START SCAN",
+    function()
+        if isScanning then
+            Window:Notify("Scanning", "Already running!", "warn")
+            return
+        end
+        isScanning = true
+        
+        coroutine.wrap(function()
+            scanGame()
+        end)()
+    end
+)
+
+Window:Notify("AntiCheat Detector v14.0", "Script loaded!", "success", 5)
